@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ thống Quản lý Đề thi TSA - Tư duy mở</title>
+    
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js"></script>
+
+    <style>
+        :root { --primary: #b10000; --bg: #f5f7f9; --selected: #007bff; --selected-light: #e7f3ff; }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--bg); height: 100vh; overflow: hidden; }
+        
+        /* Giao diện Trang chủ */
+        #home-page { display: flex; flex-direction: column; align-items: center; padding: 40px; height: 100%; overflow-y: auto; box-sizing: border-box; }
+        .hero h1 { color: var(--primary); font-size: 2.2rem; margin-bottom: 5px; }
+        .exam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px; width: 100%; max-width: 1100px; margin-top: 30px; }
+        .exam-card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); position: relative; border-left: 5px solid var(--primary); }
+        .exam-card h3 { margin: 0 0 10px 0; color: #333; }
+        .card-actions { display: flex; gap: 10px; margin-top: 15px; }
+        
+        /* Giao diện Phòng thi */
+        #exam-page { display: none; flex-direction: column; height: 100vh; }
+        header { background: var(--primary); color: white; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; }
+        .main-layout { display: flex; flex: 1; overflow: hidden; }
+        .sidebar { width: 280px; background: white; border-right: 1px solid #ddd; padding: 15px; overflow-y: auto; }
+        .question-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+        .q-item { aspect-ratio: 1/1; border: 1px solid #ddd; display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 4px; font-size: 14px; }
+        .q-item.answered { background: #444 !important; color: white; }
+        .q-item.active { border: 2px solid #ff9800 !important; font-weight: bold; }
+        .content-area { flex: 1; padding: 25px; overflow-y: auto; display: flex; flex-direction: column; align-items: center; }
+        .question-card { background: white; width: 100%; max-width: 800px; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); min-height: 450px; }
+        
+        /* Chống đè chữ và Hiển thị màu xanh */
+        .option-box { border: 1px solid #dee2e6; padding: 12px 15px; margin-bottom: 8px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; transition: 0.2s; min-height: 48px; }
+        .option-box.selected { background-color: var(--selected-light) !important; border-color: var(--selected) !important; color: var(--selected) !important; font-weight: bold; }
+        .indicator { min-width: 18px; height: 18px; border: 2px solid #ccc; margin-right: 12px; flex-shrink: 0; }
+        .type-single .indicator, .ds-circle { border-radius: 50%; }
+        .selected .indicator { background-color: var(--selected); border-color: var(--selected); box-shadow: inset 0 0 0 3px white; }
+
+        /* Bảng Đúng/Sai mới */
+        .ds-table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        .ds-row { border-bottom: 1px solid #eee; }
+        .ds-cell-text { padding: 12px; width: 70%; }
+        .ds-cell-opt { width: 15%; text-align: center; cursor: pointer; border-radius: 8px; transition: 0.2s; }
+        .ds-cell-opt:hover { background: #f8f9fa; }
+        .ds-cell-opt.active { color: var(--selected); font-weight: bold; background: var(--selected-light); }
+        .ds-circle { width: 18px; height: 18px; border: 2px solid #ccc; display: inline-block; vertical-align: middle; margin-right: 5px; border-radius: 50%; }
+        .active .ds-circle { border-color: var(--selected); background: var(--selected); box-shadow: inset 0 0 0 3px white; }
+
+        /* Modal Chỉnh sửa JSON */
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 2000; display: none; align-items: center; justify-content: center; backdrop-filter: blur(4px); }
+        .modal-content { background: white; padding: 25px; border-radius: 12px; width: 90%; max-width: 800px; }
+        textarea { width: 100%; height: 450px; margin: 15px 0; font-family: 'Courier New', monospace; font-size: 13px; padding: 10px; border: 1px solid #ddd; }
+
+        .btn { padding: 8px 20px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        .btn-play { background: #28a745; color: white; }
+        .btn-edit { background: #6c757d; color: white; }
+        .btn-save { background: var(--primary); color: white; width: 100%; font-size: 16px; }
+    </style>
+</head>
+<body>
+
+<div id="home-page">
+    <div class="hero" style="text-align: center;">
+        <h1>LUYỆN THI TSA 2026</h1>
+        <p style="color: #666;">Quản lý và thực hiện bài thi tư duy hệ 40 điểm</p>
+    </div>
+    <div class="exam-grid" id="exam-list">
+        </div>
+    <button class="btn" style="margin-top: 40px; background: #333; color: white;" onclick="addNewExam()">+ Thêm đề mới</button>
+</div>
+
+<div id="edit-modal" class="modal-overlay">
+    <div class="modal-content">
+        <h3 id="edit-title">Chỉnh sửa nội dung đề</h3>
+        <textarea id="json-editor"></textarea>
+        <button class="btn btn-save" onclick="saveExam()">LƯU LẠI VÀO HỆ THỐNG</button>
+        <button class="btn" style="width: 100%; margin-top:10px; background:#ccc" onclick="closeEdit()">Đóng không lưu</button>
+    </div>
+</div>
+
+<div id="exam-page">
+    <header>
+        <div id="current-exam-name">ĐỀ THI</div>
+        <div style="display: flex; gap: 15px; align-items: center;">
+            <button class="btn" style="background:rgba(255,255,255,0.2); color:white" onclick="confirmExit()">🏠 Thoát</button>
+            <div id="timer" style="background:white; color:black; padding:5px 12px; border-radius:4px; font-weight:bold; font-size:20px;">60:00</div>
+        </div>
+    </header>
+    <div class="main-layout">
+        <div class="sidebar"><div class="question-grid" id="question-grid"></div></div>
+        <div class="content-area"><div class="question-card" id="question-card"></div></div>
+    </div>
+    <footer style="background:white; padding:15px; border-top:1px solid #ddd; display:flex; justify-content:space-between;">
+        <div>
+            <button class="btn" style="background:#6c757d; color:white" onclick="changeQ(-1)">Trước</button>
+            <button class="btn" style="background:#6c757d; color:white" onclick="changeQ(1)">Sau</button>
+        </div>
+        <button class="btn btn-save" style="width:auto" onclick="confirmSubmit()">NỘP BÀI</button>
+    </footer>
+</div>
+
+<div id="result-modal" class="modal-overlay">
+    <div class="modal-content" style="max-width:350px; text-align:center">
+        <h2>KẾT QUẢ</h2>
+        <h1 id="score-display" style="color:var(--selected); font-size: 54px; margin: 10px 0;">0/40</h1>
+        <button class="btn btn-save" onclick="location.reload()">Quay về trang chủ</button>
+    </div>
+</div>
+
+<script>
+    // DỮ LIỆU GỐC (40 CÂU ĐỀ 1)
+    const defaultData = {
+        "TDMTSA01": [
+            { "type": "fill", "q": "Cho hình lăng trụ đều $ABCD.A'B'C'D'$ có cạnh đáy bằng $4$ và chiều cao bằng $6$. Số đo (làm tròn đến hàng đơn vị) của góc giữa đường thẳng $BD'$ và $(ABCD)$ bằng bao nhiêu độ?", "c": "47" },
+            { "type": "single", "q": "Hỏi hàm số nào dưới đây là hàm số chẵn?", "a": ["$y=\\cos x$", "$y=\\tan x$", "$y=\\cot x$", "$y=\\sin x$"], "c": "$y=\\cos x$" },
+            { "type": "fill", "q": "Cho bốn hàm số $y=x^{3}-3x^{2}+1$, $y=\\frac{3x+1}{x-2},$ $y=x^{2}-2x$, $y=\\frac{x^{2}-4x}{x+2}$. Số các hàm số có hai điểm cực trị là:", "c": "2" },
+            { "type": "single", "q": "Số điểm biểu diễn các giá trị thực của $x$ thoả mãn hệ thức $\\cos 3x = \\frac{\\sqrt{3}}{2}$ trên đường tròn lượng giác là:", "a": ["2", "4", "3", "6"], "c": "6" },
+            { "type": "single", "q": "Khai triển biểu thức $(3+x)^{20}$ thành tổng các đơn thức, khi đó số các hạng tử của khai triển là:", "a": ["21", "20", "40", "19"], "c": "21" },
+            { "type": "ds", "q": "Cho hình hộp chữ nhật có $AB=6, AC=8, AA'=6$. Xét các mệnh đề:", "sub": ["Thể tích hình hộp bằng 288.", "Số đo góc nhị diện $[A, B'D', C']$ bằng $110^\\circ$."], "c": ["Đ", "S"] },
+            // Thêm các câu khác tương tự...
+            { "type": "fill", "q": "Câu 40: Giá trị nhỏ nhất của hàm số $y=x^2-4x+5$ trên đoạn $[0;3]$ là:", "c": "1" }
+        ]
+    };
+
+    let exams = JSON.parse(localStorage.getItem('tsa_exams')) || defaultData;
+    let currentQuiz = []; let userAnswers = []; let currentIdx = 0; let timeLeft = 3600; let editingId = '';
+
+    function renderHome() {
+        const list = document.getElementById('exam-list');
+        list.innerHTML = '';
+        Object.keys(exams).forEach(id => {
+            const card = document.createElement('div');
+            card.className = 'exam-card';
+            card.innerHTML = `<h3>${id}</h3><p>${exams[id].length} câu hỏi - Thang điểm 40</p>
+                <div class="card-actions">
+                    <button class="btn btn-play" onclick="startExam('${id}')">Làm bài</button>
+                    <button class="btn btn-edit" onclick="openEdit('${id}')">Sửa JSON</button>
+                    <button class="btn" style="background:#ff4d4d; color:white" onclick="deleteExam('${id}')">Xóa</button>
+                </div>`;
+            list.appendChild(card);
+        });
+    }
+
+    function openEdit(id) {
+        editingId = id;
+        document.getElementById('edit-title').innerText = "Đang sửa: " + id;
+        document.getElementById('json-editor').value = JSON.stringify(exams[id], null, 2);
+        document.getElementById('edit-modal').style.display = 'flex';
+    }
+
+    function saveExam() {
+        try {
+            const newData = JSON.parse(document.getElementById('json-editor').value);
+            exams[editingId] = newData;
+            localStorage.setItem('tsa_exams', JSON.stringify(exams));
+            closeEdit(); renderHome();
+            alert("Đã lưu thay đổi!");
+        } catch(e) { alert("Mã JSON không hợp lệ. Vui lòng kiểm tra lại!"); }
+    }
+
+    function addNewExam() {
+        let name = prompt("Nhập tên mã đề mới (Ví dụ: TDMTSA02):");
+        if(name && !exams[name]) {
+            exams[name] = [{ "type": "single", "q": "Câu hỏi mới", "a": ["A", "B"], "c": "A" }];
+            renderHome(); openEdit(name);
+        }
+    }
+
+    function deleteExam(id) { if(confirm("Xóa đề này?")) { delete exams[id]; localStorage.setItem('tsa_exams', JSON.stringify(exams)); renderHome(); } }
+    function closeEdit() { document.getElementById('edit-modal').style.display = 'none'; }
+    function confirmExit() { if(confirm("Dừng làm bài và quay về trang chủ?")) location.reload(); }
+
+    function startExam(id) {
+        currentQuiz = exams[id]; userAnswers = new Array(currentQuiz.length).fill(null);
+        document.getElementById('home-page').style
